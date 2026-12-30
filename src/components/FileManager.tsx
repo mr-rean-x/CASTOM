@@ -5,7 +5,7 @@ import axios from "axios";
 import { 
   Folder, File, ArrowLeft, Upload, Trash2, Edit2, Save, Archive, Search, X, 
   CheckSquare, Square, Download, FilePlus, FolderPlus, MoreVertical, FileText, 
-  FileArchive, FileCode, Check, AlertTriangle, ChevronRight, FolderDown, RefreshCw
+  FileArchive, FileCode, Check, AlertTriangle, ChevronRight, FolderDown, RefreshCw, FolderInput
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -36,6 +36,7 @@ export default function FileManager({ serverId }: { serverId: string }) {
   const [isZipping, setIsZipping] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isMoving, setIsMoving] = useState(false);
 
   // Active Menu row
   const [openMenuRow, setOpenMenuRow] = useState<string | null>(null);
@@ -44,7 +45,7 @@ export default function FileManager({ serverId }: { serverId: string }) {
   const [toast, setToast] = useState<Toast | null>(null);
 
   // Modals
-  const [activeModal, setActiveModal] = useState<"create_file" | "create_folder" | "rename" | "delete" | "zip" | null>(null);
+  const [activeModal, setActiveModal] = useState<"create_file" | "create_folder" | "rename" | "delete" | "zip" | "move" | null>(null);
   const [modalInput, setModalInput] = useState("");
   const [targetItem, setTargetItem] = useState<{ name: string; isDirectory: boolean } | null>(null);
 
@@ -247,6 +248,40 @@ export default function FileManager({ serverId }: { serverId: string }) {
       fetchFiles();
     } catch (e) {
       showToast("Failed to rename item", "error");
+    }
+  };
+
+  // 4b. Move selected file(s)/folder(s) together (multiple select move)
+  const openMoveModal = (item?: { name: string; isDirectory: boolean }) => {
+    if (item) setSelectedFiles(new Set([item.name]));
+    setTargetItem(null);
+    setModalInput("../");
+    setActiveModal("move");
+    setOpenMenuRow(null);
+  };
+
+  const submitMove = async () => {
+    if (selectedFiles.size === 0 || !modalInput.trim()) return;
+    setIsMoving(true);
+    try {
+      const p = path.endsWith("/") ? path : path + "/";
+      const res = await axios.post(`/api/servers/${serverId}/files/move`, {
+        paths: Array.from(selectedFiles).map(name => p + name),
+        destination: modalInput.trim(),
+        dirPath: p
+      });
+      const moved = res.data?.moved?.length || 0;
+      const failed = res.data?.failed || [];
+      if (moved > 0) showToast(`Moved ${moved} item(s) to '${modalInput.trim()}'`, "success");
+      if (failed.length > 0) showToast(`Failed: ${failed.map((f: any) => `${f.name} (${f.error})`).join(", ")}`, "error");
+      setSelectedFiles(new Set());
+      setActiveModal(null);
+      setModalInput("");
+      fetchFiles();
+    } catch (e: any) {
+      showToast(e.response?.data?.error || "Failed to move item(s)", "error");
+    } finally {
+      setIsMoving(false);
     }
   };
 
@@ -686,6 +721,14 @@ export default function FileManager({ serverId }: { serverId: string }) {
                               </button>
 
                               <button
+                                onClick={(e) => { e.stopPropagation(); openMoveModal(f); }}
+                                className="w-full text-left px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-theme-700/20 hover:text-theme-300 flex items-center gap-2.5 transition-colors"
+                              >
+                                <FolderInput size={14} className="text-theme-500" />
+                                <span>Move {f.isDirectory ? "Folder" : "File"}</span>
+                              </button>
+
+                              <button
                                 onClick={(e) => { e.stopPropagation(); openZipModal(f); }}
                                 className="w-full text-left px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-theme-700/20 hover:text-theme-400 flex items-center gap-2.5 transition-colors"
                               >
@@ -809,6 +852,21 @@ export default function FileManager({ serverId }: { serverId: string }) {
                 </button>
               )}
 
+              {/* Move selected (multiple) */}
+              <button
+                onClick={() => openMoveModal()}
+                disabled={isMoving}
+                className="p-2 text-zinc-300 hover:text-theme-500 hover:bg-zinc-800 rounded-xl transition-all disabled:opacity-50 flex items-center gap-1.5 text-xs font-medium"
+                title="Move Selected Together"
+              >
+                {isMoving ? (
+                  <div className="w-4 h-4 rounded-full border-2 border-theme-600/50 border-t-theme-600 animate-spin" />
+                ) : (
+                  <FolderInput size={16} />
+                )}
+                <span className="hidden sm:inline">Move</span>
+              </button>
+
               {/* Zip selected */}
               <button 
                 onClick={() => openZipModal()} 
@@ -871,6 +929,7 @@ export default function FileManager({ serverId }: { serverId: string }) {
                   {activeModal === "rename" && <><Edit2 size={18} className="text-zinc-400" /> Rename {targetItem?.isDirectory ? "Folder" : "File"}</>}
                   {activeModal === "delete" && <><Trash2 size={18} className="text-theme-400" /> Confirm Deletion</>}
                   {activeModal === "zip" && <><Archive size={18} className="text-theme-500" /> Compress Selected Items</>}
+                  {activeModal === "move" && <><FolderInput size={18} className="text-theme-500" /> Move {selectedFiles.size} Selected Item(s)</>}
                 </h3>
                 <button onClick={() => setActiveModal(null)} className="text-muted-foreground hover:text-foreground">
                   <X size={18} />
@@ -949,6 +1008,33 @@ export default function FileManager({ serverId }: { serverId: string }) {
                   </div>
                 )}
 
+                {activeModal === "move" && (
+                  <div className="space-y-3">
+                    <label className="text-xs font-semibold text-muted-foreground">Destination Folder (../ = parent, / = root /home/container)</label>
+                    <input
+                      autoFocus
+                      type="text"
+                      placeholder="../ or /plugins"
+                      value={modalInput}
+                      onChange={(e) => setModalInput(e.target.value)}
+                      onKeyDown={(e) => e.key === "Enter" && submitMove()}
+                      className="w-full bg-background border border-border rounded-xl px-3.5 py-2.5 text-sm text-foreground focus:outline-none focus:border-theme-600"
+                    />
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {["../", "/", ...files.filter(f => f.isDirectory && !selectedFiles.has(f.name)).map(f => (path.endsWith("/") ? path : path + "/") + f.name)].slice(0, 10).map(dest => (
+                        <button
+                          key={dest}
+                          onClick={() => setModalInput(dest)}
+                          className="text-[11px] bg-muted hover:bg-muted-hover text-theme-300 px-2 py-1 rounded-lg border border-border transition-colors"
+                        >
+                          {dest}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="text-[11px] text-zinc-400">{selectedFiles.size} item(s) ekloge move hobe. Destination-e same name thakle oita fail dekhabe, baki gula move hobe.</p>
+                  </div>
+                )}
+
                 {activeModal === "delete" && (
                   <div className="space-y-3">
                     <p className="text-sm text-zinc-300">
@@ -989,6 +1075,11 @@ export default function FileManager({ serverId }: { serverId: string }) {
                 {activeModal === "zip" && (
                   <button onClick={submitZip} className="px-4 py-2 rounded-xl text-xs font-semibold bg-theme-700 hover:bg-theme-600 text-white transition-all shadow-md">
                     Compress
+                  </button>
+                )}
+                {activeModal === "move" && (
+                  <button onClick={submitMove} disabled={isMoving} className="px-4 py-2 rounded-xl text-xs font-semibold bg-theme-700 hover:bg-theme-600 text-white transition-all shadow-md disabled:opacity-50">
+                    {isMoving ? "Moving..." : `Move ${selectedFiles.size} Item(s)`}
                   </button>
                 )}
                 {activeModal === "delete" && (

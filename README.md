@@ -52,8 +52,10 @@ settings are merged/kept).
   missing ones automatically.
 - Built-in node reports the machine's real total RAM and **all** disk
   storage (no fixed 50 GB cap).
-- File manager: rename/move with `../` and subfolder paths, delete,
-  upload, zip/unzip.
+- File manager: rename/move with `../` and subfolder paths, **multiple
+  files/folders select kore ekloge Move** (floating bar + row menu,
+  destination `../`, `/` root, or any folder; same-name conflict per-item
+  report, baki gula move hoy), delete, upload, zip/unzip.
 - Correct online/offline status + usage stats endpoint, normal backups.
 - PM2 autorestart + `pm2 save` + systemd boot startup.
 

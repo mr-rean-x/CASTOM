@@ -1063,6 +1063,54 @@ export const renameFile = async (req: Request, res: Response) => {
   }
 }
 
+// Multiple file/folder move: select many, move together to one destination.
+// Body: { paths: ["/a.js", "/folder"], destination: "/plugins" | "../" | "sub" }
+// destination starting with "/" = server root (/home/container); otherwise
+// relative to dirPath (current folder), so "../" moves to parent folder.
+export const moveFiles = async (req: Request, res: Response) => {
+  if (!(await checkServerFileAccess(req, res))) return;
+  const { id } = req.params;
+  const { paths, destination, dirPath } = req.body || {};
+  if (!Array.isArray(paths) || paths.length === 0) {
+    return res.status(400).json({ error: "No files selected" });
+  }
+  const destInput = String(destination ?? "").trim();
+  if (!destInput) return res.status(400).json({ error: "Destination folder required" });
+  const serverBaseDir = path.join(process.cwd(), ".data", "servers", id);
+  const inside = (x: string) => x === serverBaseDir || x.startsWith(serverBaseDir + path.sep);
+  const currentDir = path.join(serverBaseDir, String(dirPath || "/"));
+  const destDir = destInput.startsWith("/")
+    ? path.join(serverBaseDir, destInput)
+    : path.resolve(currentDir, destInput);
+  if (!inside(destDir) || !inside(currentDir)) {
+    return res.status(403).json({ error: "Invalid destination path" });
+  }
+  const moved: string[] = [];
+  const failed: { name: string; error: string }[] = [];
+  try {
+    await fs.ensureDir(destDir);
+    for (const raw of paths) {
+      const name = path.basename(String(raw));
+      const src = path.join(serverBaseDir, String(raw));
+      const dst = path.join(destDir, name);
+      try {
+        if (!inside(src) || src === serverBaseDir) throw new Error("Invalid path");
+        if (!(await fs.pathExists(src))) throw new Error("Not found");
+        if (dst === src) throw new Error("Already in this folder");
+        if (dst.startsWith(src + path.sep)) throw new Error("Cannot move a folder into itself");
+        if (await fs.pathExists(dst)) throw new Error("Already exists in destination");
+        await fs.move(src, dst, { overwrite: false });
+        moved.push(name);
+      } catch (e: any) {
+        failed.push({ name, error: e.message || "Move failed" });
+      }
+    }
+    res.json({ success: failed.length === 0, moved, failed });
+  } catch (e: any) {
+    res.status(500).json({ error: e.message, moved, failed });
+  }
+};
+
 export const downloadFile = async (req: Request, res: Response) => {
   if (!(await checkServerFileAccess(req, res))) return;
   const { id } = req.params;
