@@ -251,9 +251,22 @@ SUDO=""
 if [ "$(id -u)" -ne 0 ]; then
   if command -v sudo >/dev/null 2>&1; then SUDO="sudo"; else echo "ERROR: run as root or install sudo first." >&2; exit 1; fi
 fi
-ui_step 1 "Installing base tools (curl git unzip python3 iproute2)..."
+ui_step 1 "apt update + upgrade + sob packages install (auto)..."
+export DEBIAN_FRONTEND=noninteractive
+export NEEDRESTART_MODE=a
+export NEEDRESTART_SUSPEND=1
+export UCF_FORCE_CONFFOLD=1
+APT_OPTS="-y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold"
 $SUDO apt-get update -y
-$SUDO apt-get install -y ca-certificates curl gnupg git unzip iproute2 python3 openssl
+$SUDO apt-get upgrade $APT_OPTS
+# Memory theke: panel/tunnel/bot install-e ja ja package lagse sob ekhane.
+$SUDO apt-get install $APT_OPTS ca-certificates curl wget gnupg git unzip zip tar xz-utils jq build-essential python3 python3-pip python3-venv iproute2 openssl openssh-client sudo procps lsof
+# Java (Minecraft server) + ffmpeg (bot media) - na paileo panel install atkabe na.
+$SUDO apt-get install $APT_OPTS openjdk-21-jre-headless ffmpeg || \
+  $SUDO apt-get install $APT_OPTS openjdk-17-jre-headless ffmpeg || \
+  $SUDO apt-get install $APT_OPTS default-jre-headless ffmpeg || \
+  ui_warn "Java/ffmpeg install hoy nai - panel cholbe, Minecraft/media server-e lagte pare."
+ui_ok "apt update + upgrade + packages done."
 
 ui_step 2 "Node.js 20 + PM2..."
 if command -v node >/dev/null 2>&1 && node -v | grep -qE '^v(20|2[1-9])\.'; then

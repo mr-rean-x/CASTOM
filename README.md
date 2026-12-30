@@ -26,7 +26,11 @@ Prompt order:
    node → `https://localhost:8080` with `noTLSVerify: true`
    (Disable TLS verification ON).
 
-Everything else is automatic: apt deps, Node.js 20, PM2, cloudflared,
+Everything else is automatic: `apt-get update` + `apt-get upgrade`
+(noninteractive, config prompts auto-kept), all packages panel/tunnel/bot
+installs needed before (curl, wget, git, unzip/zip, tar, xz-utils, jq,
+build-essential, python3 + pip + venv, iproute2, openssl, openssh-client,
+sudo, procps, lsof, Java JRE headless, ffmpeg), Node.js 20, PM2, cloudflared,
 source clone/update, `npm install`, build, owner creation, PM2 start +
 save + boot startup, tunnel start (if token given), health check on
 `http://localhost:6767/api/health`.
