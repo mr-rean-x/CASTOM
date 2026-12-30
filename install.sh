@@ -203,7 +203,7 @@ if [ "${CUSTOMIZE_ONLY:-0}" = "1" ]; then
 fi
 
 clear 2>/dev/null || true
-ui_banner "CUSTOM PANAL INSTALLER" "Generic one-click panel  •  any VPS  •  auto setup"
+ui_banner "DRAGON PANAL MACKER" "Custom panel maker  •  any VPS  •  auto setup"
 echo "  ${C_GRAY}Name + photo dao, baki sob auto hoiya jaibo.${C_RESET}"
 ui_head "STEP 1/3 — PANEL CUSTOMIZATION"
 
