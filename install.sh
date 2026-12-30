@@ -29,7 +29,7 @@ TTY_IN="/dev/tty"
 
 # ---- Menu UI (colors + box banner, plain when not a terminal) ---------
 if [ -t 1 ] || [ -w /dev/tty ]; then
-  C_CYAN=$'\033[38;5;51m'; C_GREEN=$'\033[38;5;48m'; C_YELLOW=$'\033[38;5;220m'
+  C_CYAN=$'\033[38;5;196m'; C_GREEN=$'\033[38;5;160m'; C_YELLOW=$'\033[38;5;202m'
   C_RED=$'\033[38;5;196m'; C_WHITE=$'\033[97m'; C_GRAY=$'\033[38;5;245m'
   C_BOLD=$'\033[1m'; C_RESET=$'\033[0m'
 else
