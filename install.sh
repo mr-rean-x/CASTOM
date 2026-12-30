@@ -27,6 +27,26 @@ PANEL_PORT="${PANEL_PORT:-6767}"
 TTY_IN="/dev/tty"
 [ -r "$TTY_IN" ] || TTY_IN="/dev/stdin"
 
+# ---- Menu UI (colors + box banner, plain when not a terminal) ---------
+if [ -t 1 ] || [ -w /dev/tty ]; then
+  C_CYAN=$'\033[38;5;51m'; C_GREEN=$'\033[38;5;48m'; C_YELLOW=$'\033[38;5;220m'
+  C_RED=$'\033[38;5;196m'; C_WHITE=$'\033[97m'; C_GRAY=$'\033[38;5;245m'
+  C_BOLD=$'\033[1m'; C_RESET=$'\033[0m'
+else
+  C_CYAN=""; C_GREEN=""; C_YELLOW=""; C_RED=""; C_WHITE=""; C_GRAY=""; C_BOLD=""; C_RESET=""
+fi
+ui_banner() { # ui_banner <title> <subtitle>
+  printf '%s\n' "${C_CYAN}${C_BOLD}╔══════════════════════════════════════════════════════╗${C_RESET}"
+  printf '%s\n' "${C_CYAN}${C_BOLD}║${C_RESET}  ${C_WHITE}${C_BOLD}⚡ $1${C_RESET}"
+  printf '%s\n' "${C_CYAN}${C_BOLD}║${C_RESET}  ${C_GRAY}$2${C_RESET}"
+  printf '%s\n' "${C_CYAN}${C_BOLD}╚══════════════════════════════════════════════════════╝${C_RESET}"
+}
+ui_step() { printf '%s\n' "${C_CYAN}${C_BOLD}▶ [$1/7]${C_RESET} ${C_WHITE}$2${C_RESET}"; }
+ui_ok()   { printf '%s\n' "  ${C_GREEN}✔${C_RESET} $1"; }
+ui_warn() { printf '%s\n' "  ${C_YELLOW}⚠${C_RESET} $1"; }
+ui_err()  { printf '%s\n' "  ${C_RED}✘${C_RESET} $1"; }
+ui_head() { printf '\n%s\n' "${C_CYAN}${C_BOLD}┌─ $1${C_RESET}"; }
+
 prompt() { # prompt <var> <label>
   local __var="$1" __label="$2" __val=""
   printf '%s' "$__label" > /dev/tty 2>/dev/null || printf '%s' "$__label"
@@ -182,14 +202,15 @@ if [ "${CUSTOMIZE_ONLY:-0}" = "1" ]; then
   exit 0
 fi
 
-echo "=============================================="
-echo "  CUSTOM PANAL installer (generic, any VPS)"
-echo "=============================================="
+clear 2>/dev/null || true
+ui_banner "CUSTOM PANAL INSTALLER" "Generic one-click panel  •  any VPS  •  auto setup"
+echo "  ${C_GRAY}Name + photo dao, baki sob auto hoiya jaibo.${C_RESET}"
+ui_head "STEP 1/3 — PANEL CUSTOMIZATION"
 
 # ---- 1+2. FIRST prompts: panel name + Postimg direct photo link ------
 PANEL_NAME="${PANEL_NAME:-}"
 while [ -z "$PANEL_NAME" ]; do
-  prompt PANEL_NAME "Panel name (e.g. SHADOW PANAL): "
+  prompt PANEL_NAME "  ${C_CYAN}${C_BOLD}[1]${C_RESET} ${C_WHITE}${C_BOLD}Panel name${C_RESET} ${C_GRAY}(e.g. SHADOW PANAL)${C_RESET}: "
   PANEL_NAME="$(printf '%s' "$PANEL_NAME" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
   [ -n "$PANEL_NAME" ] || echo "Panel name cannot be empty."
 done
@@ -200,11 +221,11 @@ PHOTO_TMP="" PHOTO_EXT="png"
 while :; do
   PHOTO_URL="${PHOTO_URL:-}"
   if [ -z "$PHOTO_URL" ]; then
-    prompt PHOTO_URL "Postimg direct photo link (https://... direct image, empty = default logo): "
+    prompt PHOTO_URL "  ${C_CYAN}${C_BOLD}[2]${C_RESET} ${C_WHITE}${C_BOLD}Postimg direct photo link${C_RESET} ${C_GRAY}(empty = default logo)${C_RESET}: "
   fi
   PHOTO_URL="$(printf '%s' "$PHOTO_URL" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
   if [ -z "$PHOTO_URL" ]; then
-    echo "      No photo link - default logo will be used."
+    ui_warn "No photo link - default logo will be used."
     break
   fi
   case "$PHOTO_URL" in
@@ -221,7 +242,7 @@ while :; do
     echo "ERROR: that link is not a direct image (got a web page?). On Postimg copy the 'Direct link' (ends .png/.jpg). Try again."
     rm -f "$PHOTO_TMP"; PHOTO_TMP=""; PHOTO_URL=""; continue
   fi
-  echo "      Photo OK (.$PHOTO_EXT, $(wc -c < "$PHOTO_TMP") bytes) - will be logo + login background + favicon."
+  ui_ok "Photo OK (.$PHOTO_EXT) - logo + login background + favicon auto bosbe."
   break
 done
 
@@ -230,11 +251,11 @@ SUDO=""
 if [ "$(id -u)" -ne 0 ]; then
   if command -v sudo >/dev/null 2>&1; then SUDO="sudo"; else echo "ERROR: run as root or install sudo first." >&2; exit 1; fi
 fi
-echo "[1/7] Installing base tools (curl git unzip python3 iproute2)..."
+ui_step 1 "Installing base tools (curl git unzip python3 iproute2)..."
 $SUDO apt-get update -y
 $SUDO apt-get install -y ca-certificates curl gnupg git unzip iproute2 python3 openssl
 
-echo "[2/7] Node.js 20 + PM2..."
+ui_step 2 "Node.js 20 + PM2..."
 if command -v node >/dev/null 2>&1 && node -v | grep -qE '^v(20|2[1-9])\.'; then
   echo "      Node.js $(node -v) already installed."
 else
@@ -244,7 +265,7 @@ fi
 $SUDO npm install -g pm2
 echo "      node $(node -v) / npm $(npm -v) / pm2 $(pm2 -v)"
 
-echo "[3/7] cloudflared..."
+ui_step 3 "cloudflared..."
 ARCH="$(uname -m)"
 case "$ARCH" in
   x86_64) CF_ARCH="amd64" ;;
@@ -255,7 +276,7 @@ $SUDO curl -fsSL "https://github.com/cloudflare/cloudflared/releases/latest/down
 $SUDO chmod +x /usr/local/bin/cloudflared
 cloudflared --version || true
 
-echo "[4/7] Getting panel source into $INSTALL_DIR ..."
+ui_step 4 "Getting panel source into $INSTALL_DIR ..."
 if [ -d "$INSTALL_DIR/.git" ]; then
   git -C "$INSTALL_DIR" pull --ff-only || echo "      Pull skipped (local changes) - keeping existing source, .data untouched."
 elif [ -f "$INSTALL_DIR/package.json" ]; then
@@ -270,29 +291,29 @@ apply_customization "$INSTALL_DIR" "$PANEL_NAME" "$PHOTO_TMP" "$PHOTO_EXT"
 [ -n "$PHOTO_TMP" ] && rm -f "$PHOTO_TMP"
 
 # ---- 3. ONLY these prompts now: user / pass / Gmail / tunnel token --
-echo
-echo "Owner account + tunnel token (last questions, then everything auto):"
+ui_head "STEP 2/3 — OWNER ACCOUNT + TUNNEL TOKEN"
+echo "  ${C_GRAY}Last questions, tarpor sob auto. Route chaibe na.${C_RESET}"
 OWNER_USER_IN="${OWNER_USER:-}"
 while [ "${#OWNER_USER_IN}" -lt 3 ]; do
-  prompt OWNER_USER_IN "Username (min 3 chars): "
+  prompt OWNER_USER_IN "  ${C_CYAN}${C_BOLD}[3]${C_RESET} ${C_WHITE}${C_BOLD}Username${C_RESET} ${C_GRAY}(min 3 chars)${C_RESET}: "
   [ "${#OWNER_USER_IN}" -ge 3 ] || echo "Username must be at least 3 characters."
 done
 OWNER_PASS_IN="${OWNER_PASS:-}"
 while :; do
-  if [ -z "$OWNER_PASS_IN" ]; then prompt_secret OWNER_PASS_IN "Password (hidden, min 6 chars): "; fi
+  if [ -z "$OWNER_PASS_IN" ]; then prompt_secret OWNER_PASS_IN "  ${C_CYAN}${C_BOLD}[4]${C_RESET} ${C_WHITE}${C_BOLD}Password${C_RESET} ${C_GRAY}(hidden, min 6 chars)${C_RESET}: "; fi
   if [ "${#OWNER_PASS_IN}" -lt 6 ]; then echo "Password must be at least 6 characters."; OWNER_PASS_IN=""; continue; fi
-  prompt_secret OWNER_PASS_CONFIRM "Confirm password (hidden): "
+  prompt_secret OWNER_PASS_CONFIRM "  ${C_CYAN}${C_BOLD}[4]${C_RESET} ${C_WHITE}${C_BOLD}Confirm password${C_RESET} ${C_GRAY}(hidden)${C_RESET}: "
   if [ "$OWNER_PASS_IN" != "$OWNER_PASS_CONFIRM" ]; then echo "Passwords do not match. Try again."; OWNER_PASS_IN=""; continue; fi
   break
 done
 OWNER_EMAIL_IN="${OWNER_EMAIL:-}"
 while ! printf '%s' "$OWNER_EMAIL_IN" | grep -qE '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$'; do
-  prompt OWNER_EMAIL_IN "Gmail (owner email): "
+  prompt OWNER_EMAIL_IN "  ${C_CYAN}${C_BOLD}[5]${C_RESET} ${C_WHITE}${C_BOLD}Gmail${C_RESET} ${C_GRAY}(owner email)${C_RESET}: "
   printf '%s' "$OWNER_EMAIL_IN" | grep -qE '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$' || echo "That does not look like a valid email. Try again."
 done
 TUNNEL_TOKEN="${TUNNEL_TOKEN:-__unset__}"
 if [ "$TUNNEL_TOKEN" = "__unset__" ]; then
-  prompt_secret TUNNEL_TOKEN "Cloudflare Tunnel token (hidden, empty = skip, set up later): "
+  prompt_secret TUNNEL_TOKEN "  ${C_CYAN}${C_BOLD}[6]${C_RESET} ${C_WHITE}${C_BOLD}Cloudflare Tunnel token${C_RESET} ${C_GRAY}(hidden, empty = skip)${C_RESET}: "
 fi
 
 
@@ -326,15 +347,15 @@ EOF
 }
 
 # ---- Auto everything else ---------------------------------------------
-echo "[5/7] Installing panel packages + building (auto)..."
+ui_step 5 "Installing panel packages + building (auto)..."
 npm install --no-audit --no-fund
 npm run build
 
-echo "[6/7] Creating owner account (auto)..."
+ui_step 6 "Creating owner account (auto)..."
 OWNER_USER="$OWNER_USER_IN" OWNER_PASS="$OWNER_PASS_IN" OWNER_EMAIL="$OWNER_EMAIL_IN" npm run createuser
 OWNER_PASS_IN="" OWNER_PASS_CONFIRM=""
 
-echo "[7/7] Starting $PANEL_NAME with PM2 (auto)..."
+ui_step 7 "Starting $PANEL_NAME with PM2 (auto)..."
 pm2 delete "$PANEL_SLUG-panel" >/dev/null 2>&1 || true
 pm2 delete custom-panel >/dev/null 2>&1 || true
 PORT="$PANEL_PORT" NODE_ENV=production pm2 start npm --name "$PANEL_SLUG-panel" -- start
@@ -367,8 +388,7 @@ done
 echo "      Health: $HEALTH"
 
 echo
-echo "=============================================="
-echo "  $PANEL_NAME installed."
+ui_banner "$PANEL_NAME INSTALLED ✔" "Panel ready  •  PM2 auto-restart ON"
 echo "  Local URL : http://localhost:$PANEL_PORT"
 echo "  Routes    : panel -> http://localhost:$PANEL_PORT | node -> https://localhost:8080 (noTLSVerify ON)"
 echo "  Username  : $OWNER_USER_IN"
@@ -391,4 +411,4 @@ else
   echo "  Tunnel CNAME auto-create na hoile purano record delete koira route"
   echo "  abar save koro. Local panel thik thakle localhost:$PANEL_PORT cholbe."
 fi
-echo "=============================================="
+printf '%s\n' "${C_GREEN}${C_BOLD}╚══════════════════════════════════════════════════════╝${C_RESET}"
