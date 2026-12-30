@@ -257,10 +257,36 @@ export NEEDRESTART_MODE=a
 export NEEDRESTART_SUSPEND=1
 export UCF_FORCE_CONFFOLD=1
 APT_OPTS="-y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold"
-$SUDO apt-get update -y
-$SUDO apt-get upgrade $APT_OPTS
-# Memory theke: panel/tunnel/bot install-e ja ja package lagse sob ekhane.
-$SUDO apt-get install $APT_OPTS ca-certificates curl wget gnupg git unzip zip tar xz-utils jq build-essential python3 python3-pip python3-venv iproute2 openssl openssh-client sudo procps lsof
+# Prothomei sob ready: apt lock thakle wait + retry, jate pore issue na ase.
+apt_retry() {
+  local try=1
+  while [ "$try" -le 5 ]; do
+    if $SUDO apt-get "$@"; then return 0; fi
+    ui_warn "apt busy/fail (try $try/5) - 15s wait koira abar try kortasi..."
+    sleep 15; try=$((try+1))
+  done
+  return 1
+}
+apt_retry update -y
+apt_retry upgrade $APT_OPTS
+# Memory theke: panel/tunnel/bot install-e ja ja package lagse sob ekhane, prothomei.
+apt_retry install $APT_OPTS ca-certificates curl wget gnupg git unzip zip tar xz-utils jq build-essential python3 python3-pip python3-venv iproute2 openssl openssh-client sudo procps psmisc lsof file net-tools dnsutils iputils-ping
+# Low RAM VPS-e build OOM jate na hoy: swap na thakle 2GB swap banaiya naw (agei).
+TOTAL_MEM=$(free -m 2>/dev/null | awk '/^Mem:/{print $2}'); TOTAL_MEM=${TOTAL_MEM:-2048}
+TOTAL_SWAP=$(free -m 2>/dev/null | awk '/^Swap:/{print $2}'); TOTAL_SWAP=${TOTAL_SWAP:-0}
+if [ "$TOTAL_MEM" -lt 2048 ] && [ "$TOTAL_SWAP" -lt 512 ] && [ ! -f /swapfile ]; then
+  ui_warn "RAM kom ($TOTAL_MEM MB) - build issue erate 2GB swap banaitasi..."
+  if $SUDO fallocate -l 2G /swapfile 2>/dev/null || $SUDO dd if=/dev/zero of=/swapfile bs=1M count=2048 status=none 2>/dev/null; then
+    $SUDO chmod 600 /swapfile 2>/dev/null || true
+    $SUDO mkswap /swapfile >/dev/null 2>&1 || true
+    if $SUDO swapon /swapfile 2>/dev/null; then
+      grep -q '^/swapfile' /etc/fstab 2>/dev/null || echo '/swapfile none swap sw 0 0' | $SUDO tee -a /etc/fstab >/dev/null 2>&1 || true
+      ui_ok "Swap ready - build-e OOM issue hobe na."
+    else
+      ui_warn "Swap on kora jay nai (container hote pare) - install continue hobe."
+    fi
+  fi
+fi
 # Java (Minecraft server) + ffmpeg (bot media) - na paileo panel install atkabe na.
 $SUDO apt-get install $APT_OPTS openjdk-21-jre-headless ffmpeg || \
   $SUDO apt-get install $APT_OPTS openjdk-17-jre-headless ffmpeg || \
@@ -276,6 +302,7 @@ else
   $SUDO apt-get install -y nodejs
 fi
 $SUDO npm install -g pm2
+$SUDO corepack enable >/dev/null 2>&1 || true
 echo "      node $(node -v) / npm $(npm -v) / pm2 $(pm2 -v)"
 
 ui_step 3 "cloudflared..."
@@ -288,6 +315,24 @@ esac
 $SUDO curl -fsSL "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-$CF_ARCH" -o /usr/local/bin/cloudflared
 $SUDO chmod +x /usr/local/bin/cloudflared
 cloudflared --version || true
+
+# Preflight: pore issue erate ekhanei sob check - missing thakle ekhanei bolbe.
+MISSING=""
+for cmd in curl wget git unzip zip tar jq python3 pip3 node npm pm2 cloudflared openssl ssh ss dig; do
+  command -v "$cmd" >/dev/null 2>&1 || MISSING="$MISSING $cmd"
+done
+if [ -n "$MISSING" ]; then
+  ui_err "Missing packages:$MISSING - apt install fail hoise, upore error dekho."
+  exit 1
+fi
+command -v java >/dev/null 2>&1 || ui_warn "Java nai - Minecraft server-e lagbe."
+command -v ffmpeg >/dev/null 2>&1 || ui_warn "ffmpeg nai - bot media-te lagte pare."
+if ss -tln 2>/dev/null | grep -q ":$PANEL_PORT "; then
+  ui_warn "Port $PANEL_PORT age thekei use hoitase - purano panel thakle oita replace hobe."
+fi
+FREE_DISK=$(df -Pm "$HOME" 2>/dev/null | awk 'NR==2{print $4}'); FREE_DISK=${FREE_DISK:-9999}
+[ "$FREE_DISK" -lt 2048 ] && ui_warn "Disk free kom (${FREE_DISK}MB) - build-e issue hote pare."
+ui_ok "Preflight PASS - sob package ready, ekhon panel bosbe."
 
 ui_step 4 "Getting panel source into $INSTALL_DIR ..."
 if [ -d "$INSTALL_DIR/.git" ]; then

@@ -30,7 +30,10 @@ Everything else is automatic: `apt-get update` + `apt-get upgrade`
 (noninteractive, config prompts auto-kept), all packages panel/tunnel/bot
 installs needed before (curl, wget, git, unzip/zip, tar, xz-utils, jq,
 build-essential, python3 + pip + venv, iproute2, openssl, openssh-client,
-sudo, procps, lsof, Java JRE headless, ffmpeg), Node.js 20, PM2, cloudflared,
+sudo, procps, psmisc, lsof, file, net-tools, dnsutils, iputils-ping,
+Java JRE headless, ffmpeg) with apt-lock wait/retry, 2GB swap auto-created
+on low-RAM VPS (build OOM guard), and a preflight check that stops early
+naming any missing package before the panel build starts, Node.js 20, PM2, cloudflared,
 source clone/update, `npm install`, build, owner creation, PM2 start +
 save + boot startup, tunnel start (if token given), health check on
 `http://localhost:6767/api/health`.
