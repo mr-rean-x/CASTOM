@@ -353,6 +353,14 @@ else
 fi
 cd "$INSTALL_DIR"
 
+# Stale/incomplete .venv from a previous partial install breaks Python servers.
+# If it is not a working venv, move it aside (never delete user data outright).
+if [ -d ".venv" ] && { [ ! -x ".venv/bin/python" ] || [ ! -f ".venv/pyvenv.cfg" ] || ! ".venv/bin/python" -c "import sys" >/dev/null 2>&1; }; then
+  _venv_bak=".venv.stale.$(date +%s)"
+  echo "      Stale/incomplete .venv found - moving to $_venv_bak (fresh one will be created when needed)."
+  mv ".venv" "$_venv_bak" || rm -rf ".venv"
+fi
+
 echo "      Auto-applying name + photo + customization before build..."
 apply_customization "$INSTALL_DIR" "$PANEL_NAME" "$PHOTO_TMP" "$PHOTO_EXT"
 [ -n "$PHOTO_TMP" ] && rm -f "$PHOTO_TMP"
