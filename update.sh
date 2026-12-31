@@ -617,8 +617,8 @@ module.exports = {
       env: {
         NODE_ENV: "production",
         PORT: 6767,
-        DEFAULT_RUNTIME: "docker",
-        ENABLE_DOCKER: "true",
+        DEFAULT_RUNTIME: "local",
+        ENABLE_DOCKER: "false",
         DOCKER_SOCKET_PATH: "/var/run/docker.sock"
       }
     },
@@ -633,8 +633,8 @@ module.exports = {
       env: {
         NODE_ENV: "development",
         PORT: 3000,
-        DEFAULT_RUNTIME: "docker",
-        ENABLE_DOCKER: "true",
+        DEFAULT_RUNTIME: "local",
+        ENABLE_DOCKER: "false",
         DOCKER_SOCKET_PATH: "/var/run/docker.sock"
       }
     }

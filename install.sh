@@ -189,7 +189,16 @@ PYEOF
     echo "PORT=$PANEL_PORT" >> "$dir/.env"
   fi
   grep -q '^NODE_ENV=' "$dir/.env" || echo "NODE_ENV=production" >> "$dir/.env"
-  grep -q '^ENABLE_DOCKER=' "$dir/.env" || echo 'ENABLE_DOCKER="false"' >> "$dir/.env"
+  if grep -q '^DEFAULT_RUNTIME=' "$dir/.env"; then
+    sed -i 's|^DEFAULT_RUNTIME=.*|DEFAULT_RUNTIME="local"|' "$dir/.env"
+  else
+    echo 'DEFAULT_RUNTIME="local"' >> "$dir/.env"
+  fi
+  if grep -q '^ENABLE_DOCKER=' "$dir/.env"; then
+    sed -i 's|^ENABLE_DOCKER=.*|ENABLE_DOCKER="false"|' "$dir/.env"
+  else
+    echo 'ENABLE_DOCKER="false"' >> "$dir/.env"
+  fi
   chmod 600 "$dir/.env"
 }
 
